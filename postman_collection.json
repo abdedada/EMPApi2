@@ -838,7 +838,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"num\": \"EVAL001\",\n  \"date\": \"2024-12-01T10:00:00\",\n  \"classe_id\": 1,\n  \"module_id\": 1,\n  \"duree\": 120,\n  \"type\": \"examen\",\n  \"nbr_questions\": 10\n}"
+                  "raw": "{\n  \"num\": \"EVAL001\",\n  \"date\": \"2024-12-01T10:00:00\",\n  \"classe_id\": 1,\n  \"module_id\": 1,\n  \"duree\": 120,\n  \"type\": \"examen\",\n  \"nbr_questions\": 10,\n  \"opned\": false\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/education/evaluations/",
@@ -858,7 +858,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/education/evaluations/?skip=0&limit=100",
+                  "raw": "{{base_url}}/api/education/evaluations/?skip=0&limit=100&opned=true",
                   "host": ["{{base_url}}"],
                   "path": ["api", "education", "evaluations", "/"],
                   "query": [
@@ -869,6 +869,10 @@
                     {
                       "key": "limit",
                       "value": "100"
+                    },
+                    {
+                      "key": "opned",
+                      "value": "true"
                     }
                   ]
                 }
@@ -885,9 +889,10 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/education/evaluations/classe/1",
+                  "raw": "{{base_url}}/api/education/evaluations/classe/1?opned=true",
                   "host": ["{{base_url}}"],
-                  "path": ["api", "education", "evaluations", "classe", "1"]
+                  "path": ["api", "education", "evaluations", "classe", "1"],
+                  "query": [{"key": "opned", "value": "true"}]
                 }
               }
             },
@@ -902,9 +907,10 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/education/evaluations/module/1",
+                  "raw": "{{base_url}}/api/education/evaluations/module/1?opned=true",
                   "host": ["{{base_url}}"],
-                  "path": ["api", "education", "evaluations", "module", "1"]
+                  "path": ["api", "education", "evaluations", "module", "1"],
+                  "query": [{"key": "opned", "value": "true"}]
                 }
               }
             },
@@ -941,7 +947,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"duree\": 150\n}"
+                  "raw": "{\n  \"duree\": 150,\n  \"opned\": true\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/education/evaluations/1",

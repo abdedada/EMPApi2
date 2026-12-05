@@ -1,5 +1,5 @@
 from enum import Enum as PyEnum
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, Table, Float, JSON, event, Time, UniqueConstraint, CheckConstraint, Enum as SQLAlchemyEnum
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, Table, Float, JSON, event, Time, UniqueConstraint, CheckConstraint, Enum as SQLAlchemyEnum, Index, text
 from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime
@@ -40,7 +40,150 @@ class SchoolYear(Base):
     # Relations
     classes = relationship("Classe", back_populates="schoolYear", cascade="all, delete-orphan")
     timetables = relationship("Timetable", back_populates="schoolYear", cascade="all, delete-orphan")
+    sessions = relationship(
+        "SchoolYearSession",
+        back_populates="schoolYear",
+        cascade="all, delete-orphan",
+        order_by="SchoolYearSession.number",
+    )
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SchoolYearSession(Base):
+    """Modèle pour l'une des deux sessions d'une année scolaire."""
+    __tablename__ = "school_year_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    schoolYear_id = Column(Integer, ForeignKey("school_years.id"), nullable=False)
+    number = Column(Integer, nullable=False)
+    startAt = Column(DateTime, nullable=False)
+    endAt = Column(DateTime, nullable=False)
+    status = Column(String, nullable=False, default="a_venir")
+
+    schoolYear = relationship("SchoolYear", back_populates="sessions")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    evaluations = relationship("Evaluation", back_populates="session")
+    seances = relationship("Seance", back_populates="session")
+    controls = relationship("SessionControl", back_populates="session", cascade="all, delete-orphan")
+    participation_grades = relationship(
+        "SessionParticipationGrade",
+        back_populates="session",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        UniqueConstraint("schoolYear_id", "number", name="uq_school_year_session_number"),
+        CheckConstraint("number IN (1, 2)", name="ck_school_year_session_number"),
+        CheckConstraint("startAt < endAt", name="ck_school_year_session_dates"),
+        CheckConstraint(
+            "status IN ('a_venir', 'en_cours', 'cloturee')",
+            name="ck_school_year_session_status",
+        ),
+        Index(
+            "uq_school_year_one_session_in_progress",
+            "status",
+            unique=True,
+            sqlite_where=text("status = 'en_cours'"),
+            postgresql_where=text("status = 'en_cours'"),
+        ),
+    )
+
+
+class SessionControl(Base):
+    """Contrôle réalisé pour une classe pendant une session."""
+    __tablename__ = "session_controls"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("school_year_sessions.id"), nullable=False)
+    classe_id = Column(Integer, ForeignKey("classes.id"), nullable=False)
+    seance_id = Column(Integer, ForeignKey("seances.id"), nullable=False)
+    number = Column(Integer, nullable=False)
+    mode = Column(String, nullable=False)
+    evaluation_id = Column(Integer, ForeignKey("evaluations.id"), nullable=True, unique=True)
+    title = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    session = relationship("SchoolYearSession", back_populates="controls")
+    classe = relationship("Classe", back_populates="session_controls")
+    seance = relationship("Seance", back_populates="session_controls")
+    evaluation = relationship("Evaluation", back_populates="session_control")
+    grades = relationship("ControlGrade", back_populates="control", cascade="all, delete-orphan")
+
+    @property
+    def date(self):
+        return self.seance.date
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "classe_id", "number", name="uq_session_control_number"),
+        CheckConstraint("number IN (1, 2, 3, 4)", name="ck_session_control_number"),
+        CheckConstraint(
+            "mode IN ('application', 'papier', 'pratique')",
+            name="ck_session_control_mode",
+        ),
+    )
+
+
+class ControlGrade(Base):
+    """Note et remarque d'un élève pour un contrôle."""
+    __tablename__ = "control_grades"
+
+    id = Column(Integer, primary_key=True, index=True)
+    control_id = Column(Integer, ForeignKey("session_controls.id"), nullable=False)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
+    score = Column(Float, nullable=True)
+    remark = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    control = relationship("SessionControl", back_populates="grades")
+    student = relationship("Student", back_populates="control_grades")
+
+    __table_args__ = (
+        UniqueConstraint("control_id", "student_id", name="uq_control_grade_student"),
+        CheckConstraint("score IS NULL OR (score >= 0 AND score <= 20)", name="ck_control_grade_score"),
+    )
+
+
+class SessionParticipationGrade(Base):
+    """Note de participation d'un élève pour une session."""
+    __tablename__ = "session_participation_grades"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("school_year_sessions.id"), nullable=False)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
+    score = Column(Float, nullable=False)
+    remark = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    session = relationship("SchoolYearSession", back_populates="participation_grades")
+    student = relationship("Student", back_populates="session_participation_grades")
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "student_id", name="uq_session_participation_student"),
+        CheckConstraint("score >= 0 AND score <= 20", name="ck_session_participation_score"),
+    )
+
+
+class Lycee(Base):
+    """Model for a high school."""
+    __tablename__ = "lycees"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nom = Column(String, nullable=False, unique=True)
+    affectation = Column(
+        String,
+        nullable=False,
+        default="permanent",
+        server_default="permanent",
+    )
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+
+    classes = relationship("Classe", back_populates="lycee")
 
 
 class Classe(Base):
@@ -51,19 +194,25 @@ class Classe(Base):
     label = Column(String, nullable=False)  # Ex: "1ère année"
     filiere = Column(String, nullable=False)  # Ex: "Informatique"
     schoolYear_id = Column(Integer, ForeignKey('school_years.id'), nullable=False)
+    lycee_id = Column(Integer, ForeignKey("lycees.id"), nullable=False, index=True)
 
     # Relations
     schoolYear = relationship("SchoolYear", back_populates="classes")
+    lycee = relationship("Lycee", back_populates="classes")
     students = relationship("Student", back_populates="classe", cascade="all, delete-orphan")
     evaluations = relationship("Evaluation", back_populates="classe", cascade="all, delete-orphan")
+    session_controls = relationship("SessionControl", back_populates="classe", cascade="all, delete-orphan")
     groupes = relationship("Group", back_populates="classe", cascade="all, delete-orphan")
     created_at = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
-        # Index composé pour l'unicité par année scolaire
-        # Column('label', String),
-        # Column('filiere', String),
-        # Column('schoolYear_id', Integer),
+        UniqueConstraint(
+            "lycee_id",
+            "schoolYear_id",
+            "label",
+            "filiere",
+            name="uq_classe_lycee_year",
+        ),
     )
 
 
@@ -73,6 +222,7 @@ class Module(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     titre = Column(String, nullable=False)
+    num = Column(Integer, nullable=True)
 
     # Relations
     chapitres = relationship("Chapitre", back_populates="module", cascade="all, delete-orphan")
@@ -121,13 +271,18 @@ class Evaluation(Base):
     date = Column(DateTime, nullable=False)
     classe_id = Column(Integer, ForeignKey('classes.id'), nullable=False)
     module_id = Column(Integer, ForeignKey('modules.id'), nullable=False)
+    session_id = Column(Integer, ForeignKey("school_year_sessions.id"), nullable=False)
     duree = Column(Integer, nullable=False)  # Durée en minutes
     type = Column(String, nullable=False)  # Ex: "examen", "contrôle"
     nbr_questions = Column(Integer, nullable=False)
+    opned = Column(Boolean, default=False, nullable=False)
+    access_code = Column(String(4), nullable=True)
 
     # Relations
     classe = relationship("Classe", back_populates="evaluations")
     module = relationship("Module", back_populates="evaluations")
+    session = relationship("SchoolYearSession", back_populates="evaluations")
+    session_control = relationship("SessionControl", back_populates="evaluation", uselist=False)
     questions = relationship("Question", secondary=evaluation_question_association, overlaps="evaluations")
     reponses = relationship("Reponse", back_populates="evaluation", cascade="all, delete-orphan")
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -153,6 +308,12 @@ class Student(Base):
     absences = relationship("Absence", back_populates="student", cascade="all, delete-orphan")
     participations = relationship("Participation", back_populates="student", cascade="all, delete-orphan")
     group_assignments = relationship("GroupStudent", back_populates="student", cascade="all, delete-orphan")
+    control_grades = relationship("ControlGrade", back_populates="student", cascade="all, delete-orphan")
+    session_participation_grades = relationship(
+        "SessionParticipationGrade",
+        back_populates="student",
+        cascade="all, delete-orphan",
+    )
     created_at = Column(DateTime, default=datetime.utcnow)
 
     @property
@@ -163,11 +324,6 @@ class Student(Base):
     def somme_notes_participation(self):
         return sum(participation.note or 0 for participation in self.participations)
     
-    __table_args__ = (
-        UniqueConstraint('num', 'classe_id', name='uq_student_num_classe'),
-    )
-
-
 class Reponse(Base):
     """Modèle pour une réponse d'étudiant à une évaluation"""
     __tablename__ = "reponses"
@@ -227,12 +383,15 @@ class Seance(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     timetable_line_id = Column(Integer, ForeignKey('timetable_lines.id'), nullable=False)
+    session_id = Column(Integer, ForeignKey("school_year_sessions.id"), nullable=False)
     date = Column(DateTime, nullable=False)     # Date et heure de la séance
     realise = Column(Boolean, default=False, nullable=False)  # Si la séance a eu lieu
     contenu = Column(Text, nullable=True)       # Contenu du cours (notes, matière couverte, etc)
 
     # Relations
     timeTableLine = relationship("TimeTableLine", back_populates="seances")
+    session = relationship("SchoolYearSession", back_populates="seances")
+    session_controls = relationship("SessionControl", back_populates="seance", cascade="all, delete-orphan")
     absences = relationship("Absence", back_populates="seance", cascade="all, delete-orphan")
     participations = relationship("Participation", back_populates="seance", cascade="all, delete-orphan")
     group_assignments = relationship("GroupStudent", back_populates="seance", cascade="all, delete-orphan")
@@ -297,6 +456,7 @@ class SequenceType(str, PyEnum):
     EXERCICE = "exercice"
     TP = "tp"
     EVALUATION = "evaluation"
+    ACTIVITE_PREPARATIF = "activité préparatif"
     AUTRE = "autre"
 
 

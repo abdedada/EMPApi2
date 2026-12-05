@@ -5,6 +5,12 @@ from datetime import timedelta
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from database import Base, engine, SessionLocal
+from migrate_module_num import migrate_module_num
+from migrate_student_constraint import migrate_student_constraint
+from migrate_school_year_sessions import migrate_school_year_sessions
+from migrate_evaluation_opned import migrate_evaluation_opned
+from migrate_evaluation_access_code import migrate_evaluation_access_code
+from migrate_lycee import migrate_lycee
 import models
 import crud
 import schemas
@@ -24,6 +30,12 @@ import uuid
 
 # Créer les tables
 Base.metadata.create_all(bind=engine)
+migrate_lycee()
+migrate_module_num()
+migrate_student_constraint()
+migrate_evaluation_opned()
+migrate_evaluation_access_code()
+migrate_school_year_sessions()
 if "photo" not in {column["name"] for column in inspect(engine).get_columns("students")}:
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE students ADD COLUMN photo VARCHAR"))
@@ -41,9 +53,10 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://localhost:8000",
+        "http://localhost:5173",
         "http://127.0.0.1:3000",
         "http://127.0.0.1:8000",
-        "*"  # À remplacer par des domaines spécifiques en production
+        "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
     allow_methods=["*"],
