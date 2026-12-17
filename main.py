@@ -57,6 +57,7 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://127.0.0.1:8000",
         "http://127.0.0.1:5173",
+        "https://cm.hssolutions.ma",
     ],
     allow_credentials=True,
     allow_methods=["*"],
